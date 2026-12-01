@@ -16,11 +16,11 @@ The project is motivated by datasets used in computer vision and social robotics
 
 ## Technology Stack
 
-- **DeepFace** — Face detection and demographic estimation
-- **RetinaFace** — Default face detection backend, selected to prioritize audit reliability
-- **Bokeh** — Interactive visualization dashboard
+- **FairFace (ONNX Runtime)** — Default ResNet-34 demographic attribute estimator (7-class race, gender, and 9-bracket + expected numeric age; weights licensed under CC BY 4.0)
+- **DeepFace & RetinaFace** — Configurable face detection backend (default RetinaFace) and optional legacy VGG-Face attribute estimator
+- **Bokeh** — Self-contained interactive HTML visualization dashboard
 - **pandas** — Data processing and age group binning
-- **OpenCV** — Video frame extraction
+- **OpenCV & Pillow** — Video frame extraction and image preprocessing
 
 The detector backend is configurable because detection quality affects the audit. Backend selection can improve the reliability of the results, but it remains a technical part of the auditing pipeline rather than the main research objective.
 

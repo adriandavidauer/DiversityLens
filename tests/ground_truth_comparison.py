@@ -15,17 +15,28 @@ import pandas as pd
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
 # === UTKFace label mappings ===
-UTK_GENDER_MAP = {0: "Man", 1: "Woman"}
+UTK_GENDER_MAP = {0: "Male", 1: "Female"}
 UTK_RACE_MAP = {0: "white", 1: "black", 2: "asian", 3: "indian", 4: "others"}
 
-# DeepFace race labels → UTKFace race labels (mapping)
-DEEPFACE_TO_UTK_RACE = {
+# Normalize both FairFace ("Male"/"Female") and DeepFace ("Man"/"Woman") gender labels
+GENDER_NORMALIZE = {
+    "male": "Male",
+    "man": "Male",
+    "female": "Female",
+    "woman": "Female",
+}
+
+# Map both FairFace (7 classes) and DeepFace (6 classes) race labels to UTKFace (5 classes)
+PRED_TO_UTK_RACE = {
     "white": "white",
     "black": "black",
     "asian": "asian",
+    "east asian": "asian",
+    "southeast asian": "asian",
     "indian": "indian",
     "middle eastern": "others",
     "latino hispanic": "others",
+    "latino_hispanic": "others",
 }
 
 
@@ -75,15 +86,16 @@ def run_comparison(csv_path: str):
     print("1. GENDER CLASSIFICATION")
     print("=" * 60)
 
-    gender_acc = accuracy_score(df["gt_gender"], df["gender"])
+    df["pred_gender_norm"] = df["gender"].astype(str).str.strip().str.lower().map(GENDER_NORMALIZE)
+    gender_acc = accuracy_score(df["gt_gender"], df["pred_gender_norm"])
     print(f"\nOverall Accuracy: {gender_acc:.1%}")
 
     print("\nClassification Report:")
-    print(classification_report(df["gt_gender"], df["gender"], digits=3))
+    print(classification_report(df["gt_gender"], df["pred_gender_norm"], digits=3))
 
     print("Confusion Matrix:")
-    gender_labels = ["Man", "Woman"]
-    gender_cm = confusion_matrix(df["gt_gender"], df["gender"], labels=gender_labels)
+    gender_labels = ["Male", "Female"]
+    gender_cm = confusion_matrix(df["gt_gender"], df["pred_gender_norm"], labels=gender_labels)
     gender_cm_df = pd.DataFrame(gender_cm, index=gender_labels, columns=gender_labels)
     print(gender_cm_df.to_string())
 
@@ -92,8 +104,8 @@ def run_comparison(csv_path: str):
     print("2. RACE CLASSIFICATION")
     print("=" * 60)
 
-    # Map DeepFace predictions to UTK categories
-    df["pred_race_mapped"] = df["race"].str.lower().map(DEEPFACE_TO_UTK_RACE)
+    # Map FairFace / DeepFace predictions to UTKFace categories
+    df["pred_race_mapped"] = df["race"].astype(str).str.strip().str.lower().map(PRED_TO_UTK_RACE)
     race_valid = df.dropna(subset=["pred_race_mapped"])
     print(f"\nMapped predictions: {len(race_valid)} / {len(df)}")
 

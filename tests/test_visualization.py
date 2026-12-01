@@ -62,3 +62,30 @@ def test_add_shares_adds_percent_and_label():
 
     assert list(shared["percent"]) == [75.0, 25.0]
     assert list(shared["label"]) == ["3 (75.0%)", "1 (25.0%)"]
+
+
+def test_fairface_expected_ages_use_existing_11_bins(tmp_path):
+    records = _records(
+        ages=(1.0, 24.5, 77.9),
+        races=("White", "Black", "East Asian"),
+        genders=("Female", "Male", "Female"),
+    )
+    out_dir = tmp_path / "nested_dashboard_dir"
+    viz = Visualizer(records, out_dir)
+    html_path = viz.plot_charts()
+
+    assert html_path is not None and html_path.is_file()
+    assert list(viz.df["age_group"].astype(str)) == ["0-6", "21-27", "70+"]
+
+
+def test_categorical_fairface_age_groups_render_cleanly(tmp_path):
+    records = _records(
+        ages=("0-2", "20-29", "70+"),
+        races=("White", "Black", "Indian"),
+        genders=("Female", "Male", "Female"),
+    )
+    viz = Visualizer(records, tmp_path)
+    html_path = viz.plot_charts()
+
+    assert html_path is not None and html_path.is_file()
+    assert list(viz.df["age_group"].astype(str)) == ["0-2", "20-29", "70+"]

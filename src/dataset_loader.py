@@ -1,7 +1,7 @@
 """
-This module is responsible for searching and listing all relevant files(images/videos)
+This module is responsible for searching and listing all relevant files (images/videos)
 in a given dataset directory.
-In will be used as the first step in order to create a demopgraphic analysis.
+It is used as the first step in order to create a demographic analysis.
 """
 
 import pathlib
@@ -38,6 +38,7 @@ class Loader:
         :param dataset: Path to the dataset directory.
         """
         self.directory = pathlib.Path(dataset)
+        self._archives_extracted = False
 
     @classmethod
     def is_archive(cls, file_path):
@@ -92,42 +93,47 @@ class Loader:
         return extraction_dir
 
     def _extract_archives_in_tree(self):
-        """Discover and extract supported archives inside dataset directory."""
-        archive_files = [
+        """Discover and extract supported archives inside dataset directory once."""
+        if self._archives_extracted:
+            return
+        archive_files = sorted(
             file
             for file in self.directory.rglob("*")
             if file.is_file() and self.is_archive(file)
-        ]
+        )
         for archive_path in archive_files:
             self._extract_archive(archive_path)
+        self._archives_extracted = True
 
     def find_images(self):
         """
-        This function finds the images in a given path.
-        :return: List of image file paths.
+        Find all supported image files in the dataset directory.
+
+        :return: Deterministically sorted list of image file paths.
         """
         if not self.directory.exists():
             raise FileNotFoundError(f"Directory '{self.directory}' does not exist.")
         self._extract_archives_in_tree()
-        image_files = [
+        image_files = sorted(
             file
-            for file in self.directory.rglob("*")  # check all the files
+            for file in self.directory.rglob("*")
             if file.is_file() and file.suffix.lower() in self.IMAGE_EXTENSIONS
-        ]
+        )
         return image_files
 
     def find_videos(self):
         """
-        This function finds the videos in a given path.
-        ::return: List of videos file paths.
+        Find all supported video files in the dataset directory.
+
+        :return: Deterministically sorted list of video file paths.
         """
         if not self.directory.exists():
             raise FileNotFoundError(f"Directory '{self.directory}' does not exist.")
         self._extract_archives_in_tree()
 
-        video_files = [
+        video_files = sorted(
             file
             for file in self.directory.rglob("*")
             if file.is_file() and file.suffix.lower() in self.VIDEO_EXTENSIONS
-        ]
+        )
         return video_files

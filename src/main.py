@@ -1,23 +1,25 @@
 """
-This module is responsible for being the backbone of the project that merges other modules.
+This module is the CLI entry point that coordinates loading, estimation, export,
+and dashboard generation.
 """
 
 import argparse
+from pathlib import Path
 
 from src.data_writing import write_csv
-from src.dataset_loader import Loader, pathlib
-from src.demographic_estimator import analyze_image, analyze_video
+from src.dataset_loader import Loader
+from src.demographic_estimator import SUPPORTED_ESTIMATORS, analyze_image, analyze_video
 from src.logger import setup_logger
 from src.visualization import Visualizer, dashboard_name_for
 
 
 def main():
-    # 1. Logger Creation
     logger = setup_logger()
     logger.info("DiversityLens Started...")
 
-    # 2. CLI Creation
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Audit demographic distributions in image and video face datasets."
+    )
     parser.add_argument(
         "--path", default="tests/data", type=str, help="Path to the dataset directory."
     )
@@ -26,6 +28,22 @@ def main():
         default="Demographic_Results.csv",
         type=str,
         help="Path to the output CSV file.",
+    )
+    parser.add_argument(
+        "--estimator",
+        default="fairface",
+        choices=SUPPORTED_ESTIMATORS,
+        type=str,
+        help="Demographic attribute estimator: 'fairface' (ONNX ResNet-34, default) or 'deepface'.",
+    )
+    parser.add_argument(
+        "--fairface-model",
+        default=None,
+        type=str,
+        help=(
+            "Optional local path to a FairFace ONNX model file "
+            "(auto-downloaded and SHA-256 verified if omitted)."
+        ),
     )
     parser.add_argument(
         "--detector-backend",
@@ -49,59 +67,55 @@ def main():
     args = parser.parse_args()
     path = args.path
     output_file = args.output
+    estimator = args.estimator
+    fairface_model = args.fairface_model
     detector_backend = args.detector_backend
     min_confidence = args.min_confidence
     video_frame_step = args.video_frame_step
 
-    logger.info(f"Analyzing the folder: {path}")
+    logger.info("Analyzing the folder: %s", path)
     logger.info(
-        "Detector backend: %s | Min confidence: %.2f | Video frame step: %d",
+        "Estimator: %s | Detector backend: %s | Min confidence: %.2f | Video frame step: %d",
+        estimator,
         detector_backend,
         min_confidence,
         video_frame_step,
     )
 
-    # Find the images
-    first_data = Loader(path)
-    found_images = first_data.find_images()
-
-    if isinstance(found_images, str):
-        logger.error(f"Error finding images: {found_images}")
+    loader = Loader(path)
+    try:
+        found_images = loader.find_images()
+        found_videos = loader.find_videos()
+    except FileNotFoundError as exc:
+        logger.error("Dataset directory error: %s", exc)
         return
 
-    logger.info(f"Total {len(found_images)} images found.")
-
-    # Find the videos
-
-    found_videos = first_data.find_videos()
-    logger.info(f"Total {len(found_videos)} videos found.")
-    if isinstance(found_videos, str):
-        logger.error(f"Error finding videos: {found_videos}")
-        return
+    logger.info("Total %d images found.", len(found_images))
+    logger.info("Total %d videos found.", len(found_videos))
 
     all_results = []
 
-    # Analyze Images
     for image_path in found_images:
         try:
             result_list = analyze_image(
                 image_path,
                 detector_backend=detector_backend,
                 min_confidence=min_confidence,
+                estimator=estimator,
+                fairface_model=fairface_model,
             )
             if result_list:
                 all_results.extend(result_list)
                 logger.info(
-                    f"[OK] {image_path.name} -> {len(result_list)} faces detected."
+                    "[OK] %s -> %d faces detected.", image_path.name, len(result_list)
                 )
             else:
-                logger.warning(f"[SKIP] No face found in {image_path.name}")
-        except Exception as e:
-            logger.error(f"Error processing {image_path.name}: {e}")
+                logger.warning("[SKIP] No face found in %s", image_path.name)
+        except Exception as exc:
+            logger.error("Error processing %s: %s", image_path.name, exc)
 
-    # Analyze Videos
     if found_videos:
-        logger.warning(f"Found {len(found_videos)} videos")
+        logger.info("Found %d videos to analyze.", len(found_videos))
         for video_path in found_videos:
             try:
                 result_list = analyze_video(
@@ -109,35 +123,33 @@ def main():
                     skip_frames=video_frame_step,
                     detector_backend=detector_backend,
                     min_confidence=min_confidence,
+                    estimator=estimator,
+                    fairface_model=fairface_model,
                 )
                 if result_list:
                     all_results.extend(result_list)
                     logger.info(
-                        f"[OK] {video_path.name} -> {len(result_list)} faces detected."
+                        "[OK] %s -> %d faces detected.", video_path.name, len(result_list)
                     )
                 else:
-                    logger.warning(f"[SKIP] No face found in {video_path.name}")
-            except Exception as e:
-                logger.error(f"Error processing {video_path.name}: {e}")
+                    logger.warning("[SKIP] No face found in %s", video_path.name)
+            except Exception as exc:
+                logger.error("Error processing %s: %s", video_path.name, exc)
 
-    # Save results
     if all_results:
-        logger.info(f"Saving {len(all_results)} results to {output_file}...")
+        logger.info("Saving %d results to %s...", len(all_results), output_file)
         try:
             write_csv(output_file, all_results)
-            logger.info("Successfully saved!")
-            # data_visualizer = Visualizer(output_file)
             logger.info("Starting visualization...")
-            output_dir = pathlib.Path(output_file).parent
+            output_dir = Path(output_file).parent
             viz = Visualizer(
                 all_results,
                 output_dir,
                 dashboard_name=dashboard_name_for(output_file),
             )
             viz.plot_charts()
-
-        except Exception as e:
-            logger.error(f"CSV Error: {e}")
+        except Exception as exc:
+            logger.error("Output generation error: %s", exc)
     else:
         logger.warning("No data to save.")
 

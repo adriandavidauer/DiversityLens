@@ -63,3 +63,25 @@ def test_tar_gz_archive_auto_extraction(tmp_path):
 
     video_paths = {file.as_posix() for file in videos}
     assert any(path.endswith("videos/folder/clip.mov") for path in video_paths)
+
+
+def test_loader_returns_sorted_paths_and_extracts_once(tmp_path, monkeypatch):
+    (tmp_path / "c.jpg").write_bytes(b"jpg")
+    (tmp_path / "a.jpg").write_bytes(b"jpg")
+    (tmp_path / "b.jpg").write_bytes(b"jpg")
+
+    loader = Loader(tmp_path)
+    extract_calls = []
+    original = loader._extract_archive
+
+    def spy_extract(archive_path):
+        extract_calls.append(archive_path)
+        return original(archive_path)
+
+    monkeypatch.setattr(loader, "_extract_archive", spy_extract)
+
+    images = loader.find_images()
+    assert [img.name for img in images] == ["a.jpg", "b.jpg", "c.jpg"]
+    assert loader._archives_extracted is True
+    loader.find_videos()
+    assert extract_calls == []
