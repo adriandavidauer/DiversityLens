@@ -31,6 +31,17 @@ AGE_LABELS = [
     "63-69",
     "70+",
 ]
+FAIRFACE_AGE_LABELS = [
+    "0-2",
+    "3-9",
+    "10-19",
+    "20-29",
+    "30-39",
+    "40-49",
+    "50-59",
+    "60-69",
+    "70+",
+]
 
 DEFAULT_DASHBOARD_NAME = "dashboard.html"
 
@@ -116,6 +127,7 @@ class Visualizer:
             self.logger.info("No data to visualize.")
             return None
 
+        self.output_dir.mkdir(parents=True, exist_ok=True)
         output_html = self.output_dir / self.dashboard_name
         self.logger.info("Generating Interactive charts...")
 
@@ -210,9 +222,20 @@ class Visualizer:
 
             # --- GRAPH 3: Age Distribution (Histogram) ---
             if "age" in self.df.columns:
-                self.df["age_group"] = pd.cut(
-                    self.df["age"], bins=AGE_BINS, labels=AGE_LABELS, right=False
-                )
+                if pd.api.types.is_numeric_dtype(self.df["age"]):
+                    self.df["age_group"] = pd.cut(
+                        self.df["age"], bins=AGE_BINS, labels=AGE_LABELS, right=False
+                    )
+                    x_labels = AGE_LABELS
+                else:
+                    raw_groups = self.df["age"].astype(str)
+                    if set(raw_groups.unique()) <= set(FAIRFACE_AGE_LABELS):
+                        x_labels = FAIRFACE_AGE_LABELS
+                    else:
+                        x_labels = list(raw_groups.unique())
+                    self.df["age_group"] = pd.Categorical(
+                        raw_groups, categories=x_labels, ordered=True
+                    )
 
                 age_data = (
                     self.df["age_group"].value_counts().sort_index().reset_index()
@@ -224,7 +247,7 @@ class Visualizer:
                 source_age = ColumnDataSource(age_data)
 
                 p_age = figure(
-                    x_range=AGE_LABELS,
+                    x_range=x_labels,
                     width=800,
                     height=350,
                     title="Age Distribution",

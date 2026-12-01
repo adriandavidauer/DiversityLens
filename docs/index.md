@@ -8,28 +8,23 @@ Modern computer vision and human-robot interaction systems often rely on large d
 
 DiversityLens addresses this risk at the dataset stage. Its goal is not to prove that a model is fair after training, but to help researchers and developers inspect a dataset early enough to improve it, document its limitations, or decide that it is not suitable for a given use case. The tool provides an end-to-end auditing pipeline that:
 
-1. **Scans** a dataset directory for all supported image and video files
-2. **Estimates** age, gender, and race attributes for detected faces using DeepFace
-3. **Exports** structured results to CSV
-4. **Visualizes** demographic distributions through an interactive HTML dashboard
+1. **Scans** a dataset directory for all supported image, video, and archive files
+2. **Detects** faces using a configurable DeepFace detector backend (RetinaFace by default)
+3. **Estimates** age, gender, and race attributes using FairFace ResNet-34 via ONNX Runtime (or legacy DeepFace VGG-Face)
+4. **Exports** structured results to CSV and **visualizes** demographic distributions in a self-contained HTML dashboard
 
-## Why Dataset Auditing Matters
+## Estimator and Backend Role
 
-Datasets used to train or evaluate social robot perception systems can shape how reliably those systems interact with different people. If a dataset overrepresents some groups and underrepresents others, a robot's perception pipeline may become less reliable for the people who are least visible in the training data. In practical terms, this can affect face detection, estimated demographic analysis, interaction quality, user trust, and the fairness of experimental results.
+DiversityLens separates face detection from demographic attribute estimation:
 
-DiversityLens supports earlier intervention by turning a dataset into inspectable evidence. Instead of discovering representation problems only after training, users can review demographic distributions, identify missing or weakly represented groups, and make informed decisions about collecting additional data, balancing samples, changing dataset scope, or reporting known limitations.
-
-## Backend Role
-
-DiversityLens uses DeepFace for demographic estimation and supports configurable detector backends. The detector backend affects the quality of the audit because missed faces or false detections can distort the resulting distribution. For that reason, the default backend favors detection quality, and users can choose another backend when their dataset or runtime constraints require it.
-
-Backend comparison is therefore a supporting technical concern rather than the main purpose of the project. A stronger backend can make the audit results more reliable, but the central contribution of DiversityLens is the dataset-level auditing workflow: finding, estimating, exporting, and visualizing demographic patterns so potential bias can be addressed before a dataset is used for training or evaluation.
+- **Attribute estimator (`--estimator`):** Defaults to **FairFace** (ResNet-34 7-race model, executed via ONNX Runtime to avoid TensorFlow/PyTorch conflicts). FairFace substantially outperformed DeepFace's VGG-Face models on UTKFace (`n = 23,705`), raising gender accuracy from 79.1% to 94.7% and cutting age MAE from 12.66 to 5.06 years. Legacy DeepFace estimation remains available via `--estimator deepface`.
+- **Detector backend (`--detector-backend`):** Defaults to **RetinaFace** with 25% bounding-box padding for FairFace (matching FairFace's `padding=0.25` training crops). Other DeepFace detector backends (`opencv`, `mtcnn`, `ssd`, `skip`) remain selectable when runtime constraints require them.
 
 ## Quick Start
 
 ```bash
 pip install diversitylens
-diversitylens --path /path/to/dataset --output results.csv
+diversitylens --path /path/to/dataset --output results/results.csv
 ```
 
 ## CLI Arguments
@@ -37,8 +32,10 @@ diversitylens --path /path/to/dataset --output results.csv
 | Argument | Default | Description |
 |----------|---------|-------------|
 | `--path` | `tests/data` | Path to the dataset directory |
-| `--output` | `Demographic_Results.csv` | Path to the output CSV file |
-| `--detector-backend` | `retinaface` | DeepFace detector backend (e.g. `retinaface`, `opencv`, `mtcnn`) |
+| `--output` | `Demographic_Results.csv` | Path to the output CSV file (parent directories are created automatically) |
+| `--estimator` | `fairface` | Attribute estimator: `fairface` (ONNX ResNet-34) or `deepface` (legacy VGG-Face) |
+| `--fairface-model` | `None` | Optional local path to a FairFace `.onnx` file (auto-downloaded and SHA-256 verified if omitted) |
+| `--detector-backend` | `retinaface` | DeepFace detector backend (e.g. `retinaface`, `opencv`, `mtcnn`, `skip`) |
 | `--min-confidence` | `0.9` | Minimum face confidence for keeping detections (`0` disables filtering) |
 | `--video-frame-step` | `1` | Analyze every n-th video frame (`1` analyzes all frames) |
 
